@@ -1,0 +1,14 @@
+module.exports = {
+  ROLES: {
+    STUDENT: 'STUDENT',
+    TEACHER: 'TEACHER',
+    ADMIN:   'ADMIN'
+  },
+  ATTENDANCE_STATUS: {
+    PRESENT: 'PRESENT',
+    ABSENT:  'ABSENT',
+    LATE:    'LATE'
+  },
+  QR_EXPIRY_SECONDS:    30,
+  FACE_MATCH_THRESHOLD: 70
+}
