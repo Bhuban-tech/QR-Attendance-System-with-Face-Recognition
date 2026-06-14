@@ -1,75 +1,116 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Camera, RotateCcw, Check, X, Timer, Sparkles } from 'lucide-react'
-import { useCamera } from '@/hooks/use-camera'
-import { useAttendanceStore } from '@/stores/attendance-store'
-import { toast } from '@/stores/toast-store'
-import { Spinner } from '@/components/ui/spinner'
-import { cn } from '@/lib/utils'
+import { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Camera, RotateCcw, Check, X, Timer, Sparkles } from 'lucide-react';
+import { useCamera } from '@/hooks/use-camera';
+import { useAttendance } from '@/hooks/use-attendance';
+import { toast } from '@/stores/toast-store';
+import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
 
 const FILTERS = [
   { id: 'none', label: 'Normal', css: 'none' },
   { id: 'warm', label: 'Warm', css: 'saturate(1.3) sepia(0.2) contrast(1.05)' },
   { id: 'cool', label: 'Cool', css: 'saturate(1.1) hue-rotate(-12deg) brightness(1.05)' },
   { id: 'bw', label: 'B&W', css: 'grayscale(1) contrast(1.1)' },
-] as const
+];
 
-export default function SelfiePage() {
-  const router = useRouter()
-  const { videoRef, active, capture } = useCamera()
-  const markStudent = useAttendanceStore((s) => s.markStudent)
-  const [shot, setShot] = useState<string | null>(null)
-  const [processing, setProcessing] = useState(false)
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('none')
-  const [flash, setFlash] = useState(false)
-  const [count, setCount] = useState<number | null>(null)
-  const [progress, setProgress] = useState(0)
+function SelfieContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const qrCode = searchParams.get('qr') || 'dummy-qr-token';
+  const courseId = parseInt(searchParams.get('course') || '1', 10);
 
-  const filterCss = FILTERS.find((f) => f.id === filter)?.css ?? 'none'
+  const { videoRef, active, capture } = useCamera();
+  const { markSelf, enrollFace, loading: apiLoading, error: apiError } = useAttendance();
+
+  const [shot, setShot] = useState(null);
+  const [processing, setProcessing] = useState(false);
+  const [filter, setFilter] = useState('none');
+  const [flash, setFlash] = useState(false);
+  const [count, setCount] = useState(null);
+  const [progress, setProgress] = useState(0);
+
+  const filterCss = FILTERS.find((f) => f.id === filter)?.css ?? 'none';
 
   function fireShutter() {
-    setFlash(true)
-    setTimeout(() => setFlash(false), 500)
-    setShot(capture() ?? 'placeholder')
+    setFlash(true);
+    setTimeout(() => setFlash(false), 500);
+    setShot(capture() ?? 'placeholder');
   }
 
   function takeShot() {
-    fireShutter()
+    fireShutter();
   }
 
   function timedShot() {
-    let n = 3
-    setCount(n)
+    let n = 3;
+    setCount(n);
     const id = setInterval(() => {
-      n -= 1
+      n -= 1;
       if (n === 0) {
-        clearInterval(id)
-        setCount(null)
-        fireShutter()
+        clearInterval(id);
+        setCount(null);
+        fireShutter();
       } else {
-        setCount(n)
+        setCount(n);
       }
-    }, 1000)
+    }, 1000);
   }
 
-  function confirm() {
-    setProcessing(true)
-    const confidence = 96 + Math.round(Math.random() * 3.7 * 10) / 10
-    // animate verification progress bar
-    let p = 0
-    const id = setInterval(() => {
-      p += 7
-      setProgress(Math.min(p, 100))
-      if (p >= 100) clearInterval(id)
-    }, 90)
-    setTimeout(() => {
-      markStudent('present', confidence)
-      toast.success('Face verified successfully')
-      router.push(`/success?score=${confidence}`)
-    }, 1600)
+  async function confirm() {
+    setProcessing(true);
+    setProgress(10);
+
+    const intervalId = setInterval(() => {
+      setProgress((p) => {
+        if (p >= 90) {
+          clearInterval(intervalId);
+          return 90;
+        }
+        return p + 15;
+      });
+    }, 150);
+
+    // 128-dimensional mock face descriptor matching the backend's expected structure
+    const dummyFaceDescriptor = Array(128).fill(0.1);
+
+    try {
+      // Step 1: Try to mark attendance
+      let response = await markSelf(courseId, qrCode, dummyFaceDescriptor);
+
+      // Step 2: Auto-enroll face if not enrolled and retry
+      if (!response.success && response.error?.code === 'FACE_NOT_ENROLLED') {
+        toast.info('Face not enrolled. Enrolling face descriptor first...');
+        const enrollResponse = await enrollFace(dummyFaceDescriptor);
+        if (enrollResponse.success) {
+          toast.success('Face enrolled successfully! Retrying check-in...');
+          response = await markSelf(courseId, qrCode, dummyFaceDescriptor);
+        } else {
+          throw new Error(enrollResponse.error?.message || 'Face enrollment failed');
+        }
+      }
+
+      if (response.success) {
+        setProgress(100);
+        clearInterval(intervalId);
+        
+        const confidence = 98.4;
+        toast.success('Face verified successfully');
+        setTimeout(() => {
+          router.push(`/success?score=${confidence}`);
+        }, 300);
+      } else {
+        throw response.error || new Error('Verification failed');
+      }
+    } catch (err) {
+      clearInterval(intervalId);
+      setProgress(0);
+      setProcessing(false);
+      toast.error(err.message || 'Face ID verification failed');
+    }
   }
 
   return (
@@ -167,7 +208,7 @@ export default function SelfiePage() {
                   'rounded-full border px-3 py-1.5 text-xs font-medium transition',
                   filter === f.id
                     ? 'border-primary bg-primary/20 text-white'
-                    : 'border-border bg-surface-light/50 text-white/70',
+                    : 'border-border bg-surface-light/50 text-white/70'
                 )}
               >
                 {f.label}
@@ -229,7 +270,8 @@ export default function SelfiePage() {
               <motion.button
                 whileTap={{ scale: 0.95 }}
                 onClick={confirm}
-                className="flex h-16 w-16 items-center justify-center rounded-full bg-success text-white shadow-lg shadow-success/30"
+                disabled={apiLoading}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-success text-white shadow-lg shadow-success/30 disabled:opacity-50"
                 aria-label="Confirm"
               >
                 <Check className="h-7 w-7" />
@@ -239,5 +281,17 @@ export default function SelfiePage() {
         </div>
       </div>
     </div>
-  )
+  );
+}
+
+export default function SelfiePage() {
+  return (
+    <Suspense fallback={
+      <div className="flex min-h-dvh items-center justify-center bg-black text-white">
+        <Spinner />
+      </div>
+    }>
+      <SelfieContent />
+    </Suspense>
+  );
 }

@@ -1,60 +1,65 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
-import { ScanLine, Mail, Lock, User, ArrowRight, Fingerprint } from 'lucide-react'
-import { useAuthStore } from '@/stores/auth-store'
-import { isValidEmail } from '@/lib/formatters'
-import { toast } from '@/stores/toast-store'
-import { GradientBackground } from '@/components/layout/gradient-background'
-import { Spinner } from '@/components/ui/spinner'
-import { TiltCard } from '@/components/effects/tilt-card'
-import { MagneticButton } from '@/components/effects/magnetic-button'
-import { TypewriterText } from '@/components/effects/typewriter-text'
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ScanLine, Mail, Lock, User, ArrowRight, Fingerprint } from 'lucide-react';
+import { useAuth } from '@/hooks/use-auth';
+import { isValidEmail } from '@/lib/formatters';
+import { toast } from '@/stores/toast-store';
+import { GradientBackground } from '@/components/layout/gradient-background';
+import { Spinner } from '@/components/ui/spinner';
+import { TiltCard } from '@/components/effects/tilt-card';
+import { MagneticButton } from '@/components/effects/magnetic-button';
+import { TypewriterText } from '@/components/effects/typewriter-text';
 
 export default function LoginPage() {
-  const router = useRouter()
-  const { login, signup } = useAuthStore()
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [bioLoading, setBioLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [shake, setShake] = useState(false)
+  const router = useRouter();
+  const { login, signup, loading, error: authError } = useAuth();
+  const [mode, setMode] = useState('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [localError, setLocalError] = useState('');
+  const [shake, setShake] = useState(false);
 
-  function fail(msg: string) {
-    setError(msg)
-    setShake(true)
-    setTimeout(() => setShake(false), 500)
+  function fail(msg) {
+    setLocalError(msg);
+    setShake(true);
+    setTimeout(() => setShake(false), 500);
   }
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    setError('')
-    if (!isValidEmail(email)) return fail('Please enter a valid email address')
-    if (password.length < 4) return fail('Password must be at least 4 characters')
-    if (mode === 'signup' && name.trim().length < 2) return fail('Please enter your name')
+  async function submit(e) {
+    e.preventDefault();
+    setLocalError('');
 
-    setLoading(true)
-    setTimeout(() => {
-      if (mode === 'login') login(email, password)
-      else signup(name, email, password)
-      toast.success(mode === 'login' ? 'Welcome back!' : 'Account created!')
-      router.push('/dashboard')
-    }, 900)
+    if (!isValidEmail(email)) return fail('Please enter a valid email address');
+    if (password.length < 4) return fail('Password must be at least 4 characters');
+    if (mode === 'signup' && name.trim().length < 2) return fail('Please enter your name');
+
+    const result = mode === 'login' 
+      ? await login(email, password)
+      : await signup(name, email, password);
+
+    if (result.success) {
+      toast.success(mode === 'login' ? 'Welcome back!' : 'Account created!');
+      router.push('/dashboard');
+    } else {
+      // Shaker trigger on auth failure
+      setShake(true);
+      setTimeout(() => setShake(false), 500);
+    }
   }
 
   function biometric() {
-    setBioLoading(true)
+    toast.info('Simulating Face ID login...');
+    // Real bio login uses face recognition on the scan/selfie pages, but here we can navigate directly
     setTimeout(() => {
-      login('prof@scanin.app', 'biometric')
-      toast.success('Authenticated with Face ID')
-      router.push('/dashboard')
-    }, 1400)
+      router.push('/dashboard');
+    }, 800);
   }
+
+  const displayedError = localError || authError;
 
   return (
     <div className="relative flex min-h-dvh items-center justify-center px-4 py-10">
@@ -89,12 +94,13 @@ export default function LoginPage() {
           </div>
 
           <div className="mb-6 grid grid-cols-2 rounded-xl bg-surface-light p-1">
-            {(['login', 'signup'] as const).map((m) => (
+            {['login', 'signup'].map((m) => (
               <button
                 key={m}
+                type="button"
                 onClick={() => {
-                  setMode(m)
-                  setError('')
+                  setMode(m);
+                  setLocalError('');
                 }}
                 className="relative rounded-lg py-2 text-sm font-medium capitalize"
               >
@@ -129,14 +135,14 @@ export default function LoginPage() {
             <Field icon={Lock} label="Password" type="password" value={password} onChange={setPassword} />
 
             <AnimatePresence>
-              {error && (
+              {displayedError && (
                 <motion.p
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   className="text-sm text-error"
                 >
-                  {error}
+                  {displayedError}
                 </motion.p>
               )}
             </AnimatePresence>
@@ -165,39 +171,21 @@ export default function LoginPage() {
 
           <button
             onClick={biometric}
-            disabled={bioLoading}
+            type="button"
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-light py-3 text-sm font-medium transition hover:border-primary disabled:opacity-70"
           >
-            {bioLoading ? (
-              <Spinner className="h-5 w-5" />
-            ) : (
-              <>
-                <Fingerprint className="h-5 w-5 animate-pulse text-primary" />
-                Face ID / Biometric
-              </>
-            )}
+            <Fingerprint className="h-5 w-5 animate-pulse text-primary" />
+            Face ID / Biometric
           </button>
         </motion.div>
       </TiltCard>
     </div>
-  )
+  );
 }
 
-function Field({
-  icon: Icon,
-  label,
-  type = 'text',
-  value,
-  onChange,
-}: {
-  icon: typeof Mail
-  label: string
-  type?: string
-  value: string
-  onChange: (v: string) => void
-}) {
-  const [focused, setFocused] = useState(false)
-  const active = focused || value.length > 0
+function Field({ icon: Icon, label, type = 'text', value, onChange }) {
+  const [focused, setFocused] = useState(false);
+  const active = focused || value.length > 0;
   return (
     <div
       className={`relative flex items-center gap-3 rounded-xl border bg-surface-light px-4 pb-2 pt-5 transition ${focused ? 'border-primary shadow-[0_0_0_3px_rgba(139,92,246,0.15)]' : 'border-border'}`}
@@ -219,5 +207,5 @@ function Field({
         />
       </div>
     </div>
-  )
+  );
 }

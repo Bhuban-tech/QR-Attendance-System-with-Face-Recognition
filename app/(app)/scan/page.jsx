@@ -1,28 +1,27 @@
-'use client'
+'use client';
 
-import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, CheckCircle2, ScanLine, AlertCircle, Zap, ZoomIn } from 'lucide-react'
-import { useCamera } from '@/hooks/use-camera'
-import { Slider } from '@/components/ui/slider'
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, CheckCircle2, ScanLine, AlertCircle } from 'lucide-react';
+import { useCamera } from '@/hooks/use-camera';
 
 export default function ScanPage() {
-  const router = useRouter()
-  const { videoRef, active, error } = useCamera()
-  const [scanned, setScanned] = useState(false)
-  const [torch, setTorch] = useState(false)
-  const [zoom, setZoom] = useState(1)
+  const router = useRouter();
+  const { videoRef, active, error } = useCamera();
+  const [scanned, setScanned] = useState(false);
 
-  // Simulate QR detection a moment after the camera is live
+  // Simulate QR detection after the camera is active
   useEffect(() => {
-    if (!active || scanned) return
+    if (!active || scanned) return;
     const id = setTimeout(() => {
-      setScanned(true)
-      setTimeout(() => router.push('/selfie'), 1100)
-    }, 2600)
-    return () => clearTimeout(id)
-  }, [active, scanned, router])
+      setScanned(true);
+      // Simulate capturing the backend's 24-byte hex token or a generic scanned token
+      const dummyToken = 'd3f6a2b8e9c0f1a2b3c4d5e6';
+      setTimeout(() => router.push(`/selfie?qr=${dummyToken}`), 1100);
+    }, 2600);
+    return () => clearTimeout(id);
+  }, [active, scanned, router]);
 
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-black px-4">
@@ -51,13 +50,13 @@ export default function ScanPage() {
 
         {/* Scan frame */}
         <div className="relative h-64 w-64">
-          {(['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4', 'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'] as const).map(
+          {['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4', 'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'].map(
             (pos) => (
               <span
                 key={pos}
                 className={`absolute h-10 w-10 rounded-md border-primary ${pos}`}
               />
-            ),
+            )
           )}
 
           {!scanned && active && (
@@ -101,27 +100,20 @@ export default function ScanPage() {
       {/* Fallback simulate when camera fails */}
       <FallbackTrigger error={!!error} scanned={scanned} onScan={() => {
         if (!scanned) {
-          setScanned(true)
-          setTimeout(() => router.push('/selfie'), 1100)
+          setScanned(true);
+          const dummyToken = 'd3f6a2b8e9c0f1a2b3c4d5e6';
+          setTimeout(() => router.push(`/selfie?qr=${dummyToken}`), 1100);
         }
       }} />
     </div>
-  )
+  );
 }
 
-function FallbackTrigger({
-  error,
-  scanned,
-  onScan,
-}: {
-  error: boolean
-  scanned: boolean
-  onScan: () => void
-}) {
+function FallbackTrigger({ error, scanned, onScan }) {
   useEffect(() => {
-    if (!error || scanned) return
-    const id = setTimeout(onScan, 2600)
-    return () => clearTimeout(id)
-  }, [error, scanned, onScan])
-  return null
+    if (!error || scanned) return;
+    const id = setTimeout(onScan, 2600);
+    return () => clearTimeout(id);
+  }, [error, scanned, onScan]);
+  return null;
 }

@@ -1,33 +1,75 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Users, Clock, UserX, TrendingUp, Play, Square } from 'lucide-react'
-import { useAttendanceStore } from '@/stores/attendance-store'
-import { useAuthStore } from '@/stores/auth-store'
-import { toast } from '@/stores/toast-store'
-import { formatDate, percent } from '@/lib/formatters'
-import { Container } from '@/components/layout/container'
-import { StatsCard } from '@/components/ui/stats-card'
-import { Dot } from '@/components/ui/dot'
-import { Avatar } from '@/components/ui/avatar'
-import { QRCodeDisplay } from '@/components/features/qr-code-display'
-import { AttendanceTable } from '@/components/features/attendance-table'
+import { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Users, Clock, UserX, TrendingUp, Play, Square } from 'lucide-react';
+import { useSession } from '@/hooks/use-session';
+import { useAuth } from '@/hooks/use-auth';
+import { toast } from '@/stores/toast-store';
+import { formatDate, percent } from '@/lib/formatters';
+import { Container } from '@/components/layout/container';
+import { StatsCard } from '@/components/ui/stats-card';
+import { Dot } from '@/components/ui/dot';
+import { Avatar } from '@/components/ui/avatar';
+import { QRCodeDisplay } from '@/components/features/qr-code-display';
+import { AttendanceTable } from '@/components/features/attendance-table';
 
 export default function DashboardPage() {
-  const { sessionActive, startSession, endSession, students, counts } =
-    useAttendanceStore()
-  const user = useAuthStore((s) => s.user)
-  const [today] = useState(() => formatDate(new Date()))
-  const c = counts()
-  const pct = percent(c.present + c.late, c.total)
-  const name = user?.name ?? 'Professor'
+  const {
+    sessionActive,
+    startSession,
+    endSession,
+    students,
+    counts,
+    loading: sessionLoading,
+    fetchAttendance,
+  } = useSession();
+
+  const { user } = useAuth();
+  const [today] = useState(() => formatDate(new Date()));
+  
+  const c = counts;
+  const pct = percent(c.present + c.late, c.total);
+  const name = user?.full_name || user?.name || 'Professor';
+
   const greeting = (() => {
-    const h = new Date().getHours()
-    if (h < 12) return 'Good morning'
-    if (h < 18) return 'Good afternoon'
-    return 'Good evening'
-  })()
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 18) return 'Good afternoon';
+    return 'Good evening';
+  })();
+
+  // Poll for attendance updates if session is active
+  useEffect(() => {
+    if (!sessionActive) return;
+
+    // Fetch immediately
+    fetchAttendance();
+
+    // Set up polling interval (every 5 seconds)
+    const intervalId = setInterval(() => {
+      fetchAttendance();
+    }, 5000);
+
+    return () => clearInterval(intervalId);
+  }, [sessionActive, fetchAttendance]);
+
+  const handleStartSession = async () => {
+    // Starts an attendance session for Course ID 1, Room ID 1 as defaults
+    try {
+      await startSession(1, 1);
+    } catch (err) {
+      toast.error('Failed to start attendance session');
+    }
+  };
+
+  const handleEndSession = async () => {
+    try {
+      await endSession();
+    } catch (err) {
+      toast.error('Failed to end attendance session');
+    }
+  };
 
   return (
     <Container>
@@ -73,22 +115,18 @@ export default function DashboardPage() {
           {sessionActive ? (
             <motion.button
               whileTap={{ scale: 0.97 }}
-              onClick={() => {
-                endSession()
-                toast.info('Session ended')
-              }}
-              className="flex items-center justify-center gap-2 rounded-xl bg-error/15 px-5 py-3 font-semibold text-error transition hover:bg-error/25"
+              onClick={handleEndSession}
+              disabled={sessionLoading}
+              className="flex items-center justify-center gap-2 rounded-xl bg-error/15 px-5 py-3 font-semibold text-error transition hover:bg-error/25 disabled:opacity-50"
             >
               <Square className="h-4 w-4" /> End Session
             </motion.button>
           ) : (
             <motion.button
               whileTap={{ scale: 0.97 }}
-              onClick={() => {
-                startSession()
-                toast.success('Session started — QR is live')
-              }}
-              className="gradient-primary animate-glow-pulse flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold text-white transition"
+              onClick={handleStartSession}
+              disabled={sessionLoading}
+              className="gradient-primary animate-glow-pulse flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold text-white transition disabled:opacity-50"
             >
               <Play className="h-4 w-4" /> Start Session
             </motion.button>
@@ -121,5 +159,5 @@ export default function DashboardPage() {
 
       <AttendanceTable students={students} />
     </Container>
-  )
+  );
 }

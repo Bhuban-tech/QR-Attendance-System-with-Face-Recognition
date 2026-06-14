@@ -1,14 +1,14 @@
-'use client'
+'use client';
 
-import { QRCodeSVG } from 'qrcode.react'
-import { motion } from 'framer-motion'
-import { RefreshCw } from 'lucide-react'
-import { useCountdown } from '@/hooks/use-countdown'
-import { useAttendanceStore } from '@/stores/attendance-store'
+import { QRCodeSVG } from 'qrcode.react';
+import { motion } from 'framer-motion';
+import { RefreshCw } from 'lucide-react';
+import { useCountdown } from '@/hooks/use-countdown';
+import { useAttendanceStore } from '@/stores/attendance-store';
 
 export function QRCodeDisplay() {
-  const { qrToken, refreshToken } = useAttendanceStore()
-  const remaining = useCountdown(30, refreshToken)
+  const { qrToken, refreshToken } = useAttendanceStore();
+  const remaining = useCountdown(30, refreshToken);
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -44,9 +44,9 @@ export function QRCodeDisplay() {
           Refreshing in <span className="font-semibold text-primary">{remaining}s</span>
         </span>
       </div>
-      <code className="rounded-lg bg-surface-light px-3 py-1 text-xs text-muted-foreground">
+      <code className="rounded-lg bg-surface-light px-3 py-1 text-xs text-muted-foreground break-all select-all">
         {qrToken}
       </code>
     </div>
-  )
+  );
 }
